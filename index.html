@@ -1,12 +1,14 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Luma Lite</title>
 <style>
-*{box-sizing:border-box}body{background:#101415;color:#faf6ee;font:16px system-ui;margin:auto;max-width:540px;padding:18px}header,section{display:flex;align-items:center;justify-content:space-between;gap:9px}header{margin-bottom:18px;font-size:23px;font-weight:700;letter-spacing:-1px}small,p{color:#b6bfbb;font-size:13px;letter-spacing:0;font-weight:400}b,output{color:#ffd390}article{border-radius:22px;overflow:hidden;background:#1c2223;text-align:center;margin-bottom:14px}#empty{padding:48px 8px;background:radial-gradient(ellipse at top,#3c4846,transparent 75%)}h2{margin:15px 0 5px;letter-spacing:-.6px}p{line-height:1.6;margin:9px 0}canvas{display:block;max-width:100%;max-height:49vh;margin:auto}button,label{font:600 15px system-ui;background:#273031;color:inherit;border:none;border-radius:15px;display:block;text-align:center;flex:1;padding:15px 4px;cursor:pointer}label:first-child,#save{background:#ffda96;color:#191a17}input[type=file],[hidden]{display:none!important}input[type=range]{width:100%;accent-color:#ffda96;margin:16px 0 22px}#styles{margin:18px 0;gap:6px}#styles button{font-size:13px;padding:12px 2px}button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffda96;color:#ffda96}button:active,label:active{opacity:.7}#msg{text-align:center}
+*{box-sizing:border-box}body{background:#101415;color:#faf6ee;font:16px system-ui;margin:auto;max-width:540px;padding:18px}header,section{display:flex;align-items:center;justify-content:space-between;gap:9px}header{margin-bottom:18px;font-size:23px;font-weight:700;letter-spacing:-1px}small,p{color:#b6bfbb;font-size:13px;letter-spacing:0;font-weight:400}b,output{color:#ffd390}article{border-radius:22px;overflow:hidden;background:#1c2223;text-align:center;margin-bottom:14px}#empty{padding:48px 8px;background:radial-gradient(ellipse at top,#3c4846,transparent 75%)}h2{margin:15px 0 5px;letter-spacing:-.6px}p{line-height:1.6;margin:9px 0}video,canvas{display:block;max-width:100%;max-height:49vh;margin:auto}button,label{font:600 15px system-ui;background:#273031;color:inherit;border:none;border-radius:15px;display:block;text-align:center;flex:1;padding:15px 4px;cursor:pointer}#camera,#snap,#save{background:#ffda96;color:#191a17}input[type=file],[hidden]{display:none!important}input[type=range]{width:100%;accent-color:#ffda96;margin:16px 0 22px}#styles{margin:18px 0;gap:6px}#styles button{font-size:13px;padding:12px 2px}button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffda96;color:#ffda96}button:active,label:active{opacity:.7}#msg{text-align:center}
 </style>
-<header><span><b>◐</b> Luma Lite</span><small>Offline photo editor</small></header>
+<header><span><b>◐</b> Luma Lite</span><small>Live camera · V2</small></header>
 <article><div id=empty>
 <svg width="128" height="100" viewBox="0 0 128 100"><rect x="10" y="8" width="108" height="84" rx="15" fill="#223233" stroke="#9ab7a8"/><circle cx="85" cy="35" r="15" fill="#ffda96"/><path d="M11 68L42 36 96 91H25Q11 91 11 77" fill="#69998a"/><path d="M35 91L86 51 117 70V78Q117 91 103 91" fill="#436a60"/></svg>
 <h2>Light up your photo</h2><p>Photo එකක් ගන්න හෝ තෝරන්න.<br>වර්ණ සහ ආලෝකය ඉබේම සකස් වෙයි.</p></div><canvas hidden></canvas></article>
-<section><label>Camera<input type=file accept="image/*" capture="environment"></label><label>Gallery<input type=file accept="image/*"></label></section>
+<video autoplay muted playsinline hidden></video>
+<section id=controls hidden><button id=flip>Flip</button><button id=snap>Capture</button><button id=close>Cancel</button></section>
+<section id=home><button id=camera>Camera</button><label>Gallery<input type=file accept="image/*"></label></section>
 <p id=msg role=status>Photos stay on your device.</p>
 <main hidden><section id=styles><button>Natural</button><button>Golden</button><button>Vivid</button><button>Soft</button></section>
 <section>Strength <output>75%</output></section><input aria-label=Strength type=range value=75 min=0 max=100>
@@ -29,15 +31,52 @@ function render(){
  d[i]=r+k+w+s*(r-y);d[i+1]=g+k+w*.23+s*(g-y);d[i+2]=b+k-w+s*(b-y);d[i+3]=255}
  ctx.putImageData(dst,0,0)
 }
-document.querySelectorAll('[type=file]').forEach(input=>input.onchange=async()=>{
- const file=input.files[0];if(!file)return;input.value='';let n=++seq;
- msg.textContent='Processing…';const img=new Image(),url=URL.createObjectURL(file);
- try{img.src=url;await img.decode();if(n!==seq)return;
- let w=img.naturalWidth,h=img.naturalHeight,f=Math.min(1,1920/Math.max(w,h));src=dst=null;
+function processPhoto(img,w,h){
+ let f=Math.min(1,1920/Math.max(w,h));src=dst=null;
  c.width=Math.max(1,Math.round(w*f));c.height=Math.max(1,Math.round(h*f));ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
  src=ctx.getImageData(0,0,c.width,c.height);dst=ctx.createImageData(c.width,c.height);let sum=0,count=0,a=src.data;
  for(let i=0;i<a.length;i+=68){sum+=(a[i]*.21+a[i+1]*.72+a[i+2]*.07);count++}mean=sum/count;
  before=false;q('#empty').hidden=true;c.hidden=q('main').hidden=false;render();msg.textContent=c.width+' × '+c.height+' · Auto adjusted';
+}
+const video=q('video'),snap=q('#snap'),flip=q('#flip');
+let stream,side='environment';
+function stopCamera(){
+ ++seq;
+ if(stream)stream.getTracks().forEach(track=>track.stop());
+ stream=null;video.srcObject=null;video.hidden=q('#controls').hidden=true;
+ q('#home').hidden=false;c.hidden=q('main').hidden=!src;q('#empty').hidden=!!src;
+}
+async function openCamera(){
+ stopCamera();const id=seq;
+ const fallback=' Samsung Camera එකෙන් photo එක ගෙන Gallery හරහා තෝරන්න.';
+ if(!navigator.mediaDevices?.getUserMedia){msg.textContent='මේ browser එකෙන් camera access ලැබුණේ නැහැ. Chrome එකෙන් විවෘත කරන්න.'+fallback;return}
+ q('#home').hidden=c.hidden=q('main').hidden=q('#empty').hidden=true;
+ q('#controls').hidden=false;snap.disabled=flip.disabled=true;
+ msg.textContent='Camera permission ඉල්ලුවොත් Allow ඔබන්න.';
+ try{
+ const live=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:side},width:{ideal:1920},height:{ideal:1080}},audio:false});
+ if(id!==seq){live.getTracks().forEach(t=>t.stop());return}
+ stream=live;video.srcObject=stream;video.hidden=false;
+ live.getVideoTracks()[0].onended=()=>{if(id===seq){stopCamera();msg.textContent='Camera disconnected.'}};
+ await video.play();if(id!==seq)return;
+ snap.disabled=flip.disabled=false;msg.textContent='Flip · ඉදිරිපස හෝ පසුපස කැමරාව';
+ }catch(e){
+ if(id!==seq)return;stopCamera();
+ msg.textContent=(e.name==='NotAllowedError'?'Camera access අවහිරයි. Chrome සඳහා Camera permission පරීක්ෂා කරන්න.':'Camera එක විවෘත කළ නොහැක. වෙනත් camera apps වසා නැවත උත්සාහ කරන්න.')+' ('+e.name+')'+fallback;
+ }
+}
+q('#camera').onclick=openCamera;
+flip.onclick=()=>{side=side==='user'?'environment':'user';return openCamera()};
+snap.onclick=()=>{if(!video.videoWidth||!video.videoHeight)return;
+ try{processPhoto(video,video.videoWidth,video.videoHeight)}catch{msg.textContent='Capture failed. Please retry.'}finally{stopCamera()}};
+q('#close').onclick=()=>{stopCamera();msg.textContent='Camera closed.'};
+window.addEventListener('pagehide',stopCamera);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)q('#close').onclick()});
+document.querySelectorAll('[type=file]').forEach(input=>input.onchange=async()=>{
+ const file=input.files[0];if(!file)return;input.value='';let n=++seq;
+ msg.textContent='Processing…';const img=new Image(),url=URL.createObjectURL(file);
+ try{img.src=url;await img.decode();if(n!==seq)return;
+ processPhoto(img,img.naturalWidth,img.naturalHeight);
  }catch{msg.textContent='Cannot open this photo. Try a smaller JPG or PNG.'}finally{URL.revokeObjectURL(url);img.src=''}
 });
 buttons.forEach((b,i)=>b.onclick=()=>{mode=i;before=false;render()});
