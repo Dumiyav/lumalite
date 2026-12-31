@@ -1,0 +1,47 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Luma Lite</title>
+<style>
+*{box-sizing:border-box}body{background:#101415;color:#faf6ee;font:16px system-ui;margin:auto;max-width:540px;padding:18px}header,section{display:flex;align-items:center;justify-content:space-between;gap:9px}header{margin-bottom:18px;font-size:23px;font-weight:700;letter-spacing:-1px}small,p{color:#b6bfbb;font-size:13px;letter-spacing:0;font-weight:400}b,output{color:#ffd390}article{border-radius:22px;overflow:hidden;background:#1c2223;text-align:center;margin-bottom:14px}#empty{padding:48px 8px;background:radial-gradient(ellipse at top,#3c4846,transparent 75%)}h2{margin:15px 0 5px;letter-spacing:-.6px}p{line-height:1.6;margin:9px 0}canvas{display:block;max-width:100%;max-height:49vh;margin:auto}button,label{font:600 15px system-ui;background:#273031;color:inherit;border:none;border-radius:15px;display:block;text-align:center;flex:1;padding:15px 4px;cursor:pointer}label:first-child,#save{background:#ffda96;color:#191a17}input[type=file],[hidden]{display:none!important}input[type=range]{width:100%;accent-color:#ffda96;margin:16px 0 22px}#styles{margin:18px 0;gap:6px}#styles button{font-size:13px;padding:12px 2px}button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffda96;color:#ffda96}button:active,label:active{opacity:.7}#msg{text-align:center}
+</style>
+<header><span><b>◐</b> Luma Lite</span><small>Offline photo editor</small></header>
+<article><div id=empty>
+<svg width="128" height="100" viewBox="0 0 128 100"><rect x="10" y="8" width="108" height="84" rx="15" fill="#223233" stroke="#9ab7a8"/><circle cx="85" cy="35" r="15" fill="#ffda96"/><path d="M11 68L42 36 96 91H25Q11 91 11 77" fill="#69998a"/><path d="M35 91L86 51 117 70V78Q117 91 103 91" fill="#436a60"/></svg>
+<h2>Light up your photo</h2><p>Photo එකක් ගන්න හෝ තෝරන්න.<br>වර්ණ සහ ආලෝකය ඉබේම සකස් වෙයි.</p></div><canvas hidden></canvas></article>
+<section><label>Camera<input type=file accept="image/*" capture="environment"></label><label>Gallery<input type=file accept="image/*"></label></section>
+<p id=msg role=status>Photos stay on your device.</p>
+<main hidden><section id=styles><button>Natural</button><button>Golden</button><button>Vivid</button><button>Soft</button></section>
+<section>Strength <output>75%</output></section><input aria-label=Strength type=range value=75 min=0 max=100>
+<section><button id=compare>Original</button><button id=save>Save JPG ↓</button></section>
+<p>Original ඔබලා වෙනස බලන්න. Save කළාම අලුත් පිටපතක් ලැබෙනවා.</p></main>
+<script>
+const q=s=>document.querySelector(s),c=q('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),msg=q('#msg'),range=q('[type=range]'),buttons=[...document.querySelectorAll('#styles button')],compare=q('#compare');
+let src,dst,mode=0,before=false,mean,frame,seq=0;
+function render(){
+ if(!src)return;
+ q('output').textContent=range.value+'%';
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+ compare.textContent=before?'Show edit':'Original';
+ if(before){ctx.putImageData(src,0,0);return}
+ const a=src.data,d=dst.data,t=range.value/100;
+ const [sat,warm,contrast,lift]=[[.09,2,.12,9],[.12,14,.13,10],[.23,0,.2,6],[-.04,3,-.06,16]][mode];
+ const table=new Float32Array(256),bias=Math.max(-16,Math.min(32,(126-mean)*.43));
+ for(let j=0;j<256;j++){let x=j/255;table[j]=t*4*x*(1-x)*(bias+lift*(1-x)+contrast*(j-128))}
+ for(let i=0;i<a.length;i+=4){let r=a[i],g=a[i+1],b=a[i+2],y=(54*r+183*g+19*b)>>8,k=table[y],w=t*warm*(1-Math.abs(y-128)/128),s=t*sat*(1-(Math.max(r,g,b)-Math.min(r,g,b))/255);
+ d[i]=r+k+w+s*(r-y);d[i+1]=g+k+w*.23+s*(g-y);d[i+2]=b+k-w+s*(b-y);d[i+3]=255}
+ ctx.putImageData(dst,0,0)
+}
+document.querySelectorAll('[type=file]').forEach(input=>input.onchange=async()=>{
+ const file=input.files[0];if(!file)return;input.value='';let n=++seq;
+ msg.textContent='Processing…';const img=new Image(),url=URL.createObjectURL(file);
+ try{img.src=url;await img.decode();if(n!==seq)return;
+ let w=img.naturalWidth,h=img.naturalHeight,f=Math.min(1,1920/Math.max(w,h));src=dst=null;
+ c.width=Math.max(1,Math.round(w*f));c.height=Math.max(1,Math.round(h*f));ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+ src=ctx.getImageData(0,0,c.width,c.height);dst=ctx.createImageData(c.width,c.height);let sum=0,count=0,a=src.data;
+ for(let i=0;i<a.length;i+=68){sum+=(a[i]*.21+a[i+1]*.72+a[i+2]*.07);count++}mean=sum/count;
+ before=false;q('#empty').hidden=true;c.hidden=q('main').hidden=false;render();msg.textContent=c.width+' × '+c.height+' · Auto adjusted';
+ }catch{msg.textContent='Cannot open this photo. Try a smaller JPG or PNG.'}finally{URL.revokeObjectURL(url);img.src=''}
+});
+buttons.forEach((b,i)=>b.onclick=()=>{mode=i;before=false;render()});
+range.oninput=()=>{before=false;cancelAnimationFrame(frame);frame=requestAnimationFrame(render)};
+compare.onclick=()=>{before=!before;render()};
+q('#save').onclick=()=>{before=false;render();c.toBlob(blob=>{if(!blob){msg.textContent='Save failed';return}let link=document.createElement('a');link.download='Luma-'+Date.now()+'.jpg';link.href=URL.createObjectURL(blob);document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);msg.textContent='Check Downloads · JPG'},'image/jpeg',.94)}
+</script></html>
